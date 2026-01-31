@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kali Linux Simulator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --kali-blue: #2c89ff;
+            --kali-dark: #0f111a;
+            --kali-darker: #05070a;
+            --text-main: #cdd6f4;
+            --text-dim: #a6adc8;
+            --glass-bg: rgba(15, 17, 26, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --window-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.8);
+            --font-ui: 'Inter', sans-serif;
+            --font-mono: 'Fira Code', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            font-family: var(--font-ui);
+            background-color: var(--kali-darker);
+            color: var(--text-main);
+            overflow: hidden;
+        }
+
+        .desktop-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #05070a;
+            background-image: url('https://w.wallhaven.cc/full/vq/wallhaven-vq67p8.jpg');
+            background-size: cover;
+            background-position: center;
+            z-index: -1;
+            transition: background-image 0.5s ease-in-out;
+        }
+
+        .desktop-bg::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.4); /* Dark overlay for better icon readability */
+            pointer-events: none;
+        }
+
+        /* Top Panel */
+        .top-panel {
+            height: 30px;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--glass-border);
+            display: flex;
+            align-items: center;
+            padding: 0 10px;
+            font-size: 13px;
+            z-index: 1000;
+        }
+
+        .top-panel .left, .top-panel .right {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .top-panel .center {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            color: var(--text-dim);
+        }
+
+        .kali-logo {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .kali-logo:hover {
+            transform: scale(1.1);
+        }
+
+        .top-panel-item {
+            cursor: pointer;
+            padding: 2px 8px;
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+
+        .top-panel-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Desktop Area */
+        .desktop {
+            position: relative;
+            height: calc(100vh - 30px);
+            width: 100vw;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            flex-wrap: wrap;
+            align-content: flex-start;
+            gap: 20px;
+        }
+
+        .desktop-icon {
+            width: 80px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            padding: 10px;
+            border-radius: 8px;
+            transition: background 0.2s;
+        }
+
+        .desktop-icon:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .desktop-icon img {
+            width: 48px;
+            height: 48px;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+        }
+
+        .desktop-icon span {
+            font-size: 12px;
+            text-align: center;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+            word-break: break-all;
+        }
+
+        /* Windows */
+        .window {
+            position: absolute;
+            background: var(--glass-bg);
+            backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: var(--window-shadow);
+            min-width: 200px;
+            min-height: 100px;
+            z-index: 10;
+            transition: opacity 0.3s, transform 0.3s;
+            transform-origin: center bottom;
+        }
+
+        .window.minimized {
+            opacity: 0;
+            transform: scale(0.5) translateY(100px);
+            pointer-events: none;
+        }
+
+        .window.maximized {
+            top: 30px !important;
+            left: 0 !important;
+            width: 100vw !important;
+            height: calc(100vh - 30px) !important;
+            border-radius: 0;
+        }
+
+        .window-header {
+            height: 32px;
+            background: rgba(255, 255, 255, 0.05);
+            display: flex;
+            align-items: center;
+            padding: 0 10px;
+            cursor: move;
+        }
+
+        .window-title {
+            flex: 1;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-dim);
+            margin-left: 8px;
+        }
+
+        .window-controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .control-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .dot-close { background: #ff5f56; }
+        .dot-minimize { background: #ffbd2e; }
+        .dot-maximize { background: #27c93f; }
+
+        .window-content {
+            flex: 1;
+            overflow: auto;
+            position: relative;
+        }
+
+        /* Terminal Style */
+        .terminal-container {
+            background: rgba(5, 7, 10, 0.85);
+            padding: 15px;
+            height: 100%;
+            font-family: var(--font-mono);
+            font-size: 14px;
+            line-height: 1.5;
+            color: #d1d1d1;
+        }
+
+        .terminal-output {
+            margin-bottom: 10px;
+            white-space: pre-wrap;
+        }
+
+        .terminal-line {
+            display: flex;
+            gap: 8px;
+        }
+
+        .prompt {
+            color: var(--kali-blue);
+            font-weight: bold;
+        }
+
+        .terminal-input {
+            background: transparent;
+            border: none;
+            outline: none;
+            color: #fff;
+            font-family: inherit;
+            font-size: inherit;
+            flex: 1;
+        }
+
+        /* File Manager Style */
+        .fm-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+            gap: 15px;
+            padding: 20px;
+        }
+
+        .fm-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            padding: 10px;
+            border-radius: 6px;
+        }
+
+        .fm-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .fm-item i {
+            font-size: 40px;
+            color: #4dabf7;
+        }
+
+        /* Taskbar / Dock */
+        .dock {
+            position: fixed;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            padding: 8px;
+            border-radius: 16px;
+            display: flex;
+            gap: 12px;
+            z-index: 1001;
+        }
+
+        .dock-item {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative;
+        }
+
+        .dock-item:hover {
+            transform: scale(1.2) translateY(-10px);
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .dock-item img {
+            width: 32px;
+            height: 32px;
+        }
+
+        .dock-item.active::after {
+            content: '';
+            position: absolute;
+            bottom: -5px;
+            width: 4px;
+            height: 4px;
+            background: var(--kali-blue);
+            border-radius: 50%;
+        }
+
+        /* Context Menu */
+        .context-menu {
+            position: absolute;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            padding: 6px;
+            min-width: 180px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            display: none;
+            flex-direction: column;
+            gap: 2px;
+            z-index: 2000;
+        }
+
+        .context-item {
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .context-item:hover {
+            background: var(--kali-blue);
+            color: white;
+        }
+
+        .context-divider {
+            height: 1px;
+            background: var(--glass-border);
+            margin: 4px 0;
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="desktop-bg"></div>
+
+    <div class="top-panel">
+        <div class="left">
+            <img src="https://www.kali.org/images/kali-logo.svg" class="kali-logo" onclick="toggleMenu()" alt="Kali Logo">
+            <div class="top-panel-item">Applications</div>
+            <div class="top-panel-item">Places</div>
+        </div>
+        <div class="center" id="current-time">
+            Jan 31, 12:46 PM
+        </div>
+        <div class="right">
+            <div class="top-panel-item">📡</div>
+            <div class="top-panel-item">🔊</div>
+            <div class="top-panel-item">🔋 98%</div>
+            <div class="top-panel-item">root</div>
+        </div>
+    </div>
+
+    <div class="desktop" id="main-desktop">
+        <!-- Icons will be added here via JS -->
+    </div>
+
+    <div class="dock">
+        <div class="dock-item" onclick="openApp('terminal')" title="Terminal">
+            <img src="https://img.icons8.com/color/96/console.png" alt="Terminal">
+        </div>
+        <div class="dock-item" onclick="openApp('files')" title="File Manager">
+            <img src="https://img.icons8.com/color/96/folder-invoices.png" alt="Files">
+        </div>
+        <div class="dock-item" onclick="openApp('browser')" title="Firefox">
+            <img src="./firefox.png" alt="Firefox">
+        </div>
+        <div class="dock-item" onclick="openApp('code')" title="VS Code">
+            <img src="https://img.icons8.com/color/96/visual-studio-code-2019.png" alt="Code">
+        </div>
+        <div class="dock-item" onclick="openApp('msf')" title="Metasploit">
+            <img src="https://img.icons8.com/fluency/96/skull.png" alt="Metasploit">
+        </div>
+        <div class="dock-item" onclick="openApp('settings')" title="Settings">
+            <img src="https://img.icons8.com/color/96/settings.png" alt="Settings">
+        </div>
+    </div>
+
+    <div class="context-menu" id="desktop-ctx">
+        <div class="context-item" onclick="openApp('terminal')">Open Terminal Here</div>
+        <div class="context-item" onclick="createFolder()">Create New Folder</div>
+        <div class="context-divider"></div>
+        <div class="context-item">Change Desktop Background</div>
+        <div class="context-item">Display Settings</div>
+    </div>
+
+    <script id="kali-logic">
+        // --- State Management ---
+        const state = {
+            windows: [],
+            zIndex: 100,
+            fs: {
+                root: {
+                    type: 'dir',
+                    children: {
+                        'root': {
+                            type: 'dir',
+                            children: {
+                                'Desktop': {
+                                    type: 'dir',
+                                    children: {
+                                        'welcome.txt': { type: 'file', content: 'Welcome to Kali Linux Simulator!\nType "help" in terminal to see commands.' },
+                                        'nmap-scan.log': { type: 'file', content: 'Nmap scan report for 192.168.1.1\nHost is up (0.0021s latency).\nPORT   STATE SERVICE\n80/tcp open  http\n443/tcp open https' }
+                                    }
+                                },
+                                'Documents': { type: 'dir', children: {} },
+                                'Downloads': { type: 'dir', children: {} },
+                                'scripts': {
+                                    type: 'dir',
+                                    children: {
+                                        'exploit.py': { type: 'file', content: '# Exploit simulation\nimport os\nprint("Target acquired...")' }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            cwd: ['root', 'root', 'Desktop'],
+            browserTabs: [],
+            activeTabIdx: -1
+        };
+
+        // --- UI Initialization ---
+        function init() {
+            updateClock();
+            setInterval(updateClock, 1000);
+            renderDesktop();
+            
+            // Interaction listeners
+            document.addEventListener('contextmenu', e => {
+                e.preventDefault();
+                const ctx = document.getElementById('desktop-ctx');
+                ctx.style.display = 'flex';
+                ctx.style.left = e.pageX + 'px';
+                ctx.style.top = e.pageY + 'px';
+            });
+
+            document.addEventListener('click', (e) => {
+                const desktopCtx = document.getElementById('desktop-ctx');
+                const fileCtx = document.getElementById('file-ctx');
+                if (desktopCtx) desktopCtx.style.display = 'none';
+                if (fileCtx) fileCtx.style.display = 'none';
+                
+                if (!e.target.closest('.desktop-icon') && !e.target.closest('.fm-item')) {
+                    document.querySelectorAll('.desktop-icon, .fm-item').forEach(i => {
+                        i.style.background = 'transparent';
+                        i.style.outline = 'none';
+                    });
+                }
+                if (!e.target.closest('.kali-logo') && !e.target.closest('.app-menu')) {
+                    const menu = document.getElementById('app-menu');
+                    if (menu) menu.style.display = 'none';
+                }
+            });
+
+            // Drag and Drop Handling
+            window.addEventListener('dragover', e => e.preventDefault());
+            window.addEventListener('drop', handleDrop);
+        }
+
+        async function handleDrop(e) {
+            e.preventDefault();
+            const files = Array.from(e.dataTransfer.files);
+            
+            for (const file of files) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const content = event.target.result;
+                    const name = file.name;
+                    
+                    // Add to virtual file system (Desktop)
+                    state.fs.root.children.root.children.Desktop.children[name] = {
+                        type: 'file',
+                        content: content,
+                        mimeType: file.type
+                    };
+                    
+                    renderDesktop();
+                    const fm = document.getElementById('fm-view');
+                    if (fm) fm.innerHTML = renderFiles(state.cwd);
+                };
+                
+                if (file.type.startsWith('image/') || file.type.startsWith('video/')) {
+                    reader.readAsDataURL(file);
+                } else {
+                    reader.readAsText(file);
+                }
+            }
+        }
+
+        function toggleMenu() {
+            let menu = document.getElementById('app-menu');
+            if (!menu) {
+                menu = document.createElement('div');
+                menu.id = 'app-menu';
+                menu.className = 'context-menu app-menu';
+                menu.style.position = 'fixed';
+                menu.style.top = '30px';
+                menu.style.left = '0px';
+                menu.style.display = 'none';
+                menu.style.zIndex = '3000';
+                menu.style.padding = '10px';
+                menu.style.width = '240px';
+                menu.style.background = 'rgba(5, 7, 10, 0.9)';
+                menu.style.backdropFilter = 'blur(15px)';
+                menu.style.border = '1px solid rgba(255,255,255,0.1)';
+                
+                const apps = [
+                    { id: 'terminal', name: 'Terminal Emulator', icon: 'https://img.icons8.com/color/24/console.png' },
+                    { id: 'files', name: 'File Manager', icon: 'https://img.icons8.com/color/24/folder-invoices.png' },
+                    { id: 'browser', name: 'Web Browser', icon: './firefox.png' },
+                    { id: 'code', name: 'Visual Studio Code', icon: 'https://img.icons8.com/color/24/visual-studio-code-2019.png' },
+                    { id: 'msf', name: 'Metasploit Framework', icon: 'https://img.icons8.com/fluency/24/skull.png' },
+                    { id: 'media', name: 'Media Viewer', icon: 'https://img.icons8.com/color/24/video-file.png' },
+                    { id: 'settings', name: 'Settings', icon: 'https://img.icons8.com/color/24/settings.png' }
+                ];
+                
+                menu.innerHTML = `
+                    <div style="padding:10px; color:#888; font-size:11px; text-transform:uppercase;">Applications</div>
+                    ${apps.map(app => `
+                        <div class="context-item" onclick="openApp('${app.id}'); toggleMenu()">
+                            <div style="display:flex; align-items:center; gap:10px;">
+                                <img src="${app.icon}" style="width:16px;">
+                                <span>${app.name}</span>
+                            </div>
+                        </div>
+                    `).join('')}
+                    <div class="context-divider"></div>
+                    <div class="context-item" onclick="location.reload()">
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <img src="https://img.icons8.com/color/24/shutdown.png" style="width:16px;">
+                            <span>Logout</span>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(menu);
+            }
+            menu.style.display = menu.style.display === 'flex' ? 'none' : 'flex';
+        }
+
+        const BROWSER_HOME = `
+            <body style="background: #1e1e1e; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; overflow: hidden;">
+                <img src="https://www.kali.org/images/kali-logo.svg" style="width: 100px; margin-bottom: 20px;">
+                <h2 style="font-weight: 300; margin-bottom: 30px; letter-spacing: 1px;">KALI WEB BROWSER</h2>
+                <div style="width: 85%; max-width: 500px; display: flex; background: #2d2d2d; border-radius: 30px; padding: 5px 15px; border: 1px solid #444; box-shadow: 0 4px 15px rgba(0,0,0,0.3);">
+                    <input type="text" id="qs" placeholder="Search the web or enter URL..." 
+                           style="flex: 1; background: transparent; border: none; color: #fff; padding: 10px; outline: none; font-size: 14px;"
+                           onkeydown="if(event.key==='Enter') parent.loadBrowserUrl(this.value)">
+                    <button onclick="parent.loadBrowserUrl(document.getElementById('qs').value)" 
+                            style="background: transparent; border: none; color: #2c89ff; cursor: pointer; font-weight: bold; padding: 0 10px;">GO</button>
+                </div>
+                <div style="margin-top: 40px; display: flex; gap: 25px; color: #888; font-size: 13px;">
+                    <span style="cursor: pointer; transition: color 0.2s;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='#888'" onclick="parent.loadBrowserUrl('wikipedia.org')">Wikipedia</span>
+                    <span style="cursor: pointer; transition: color 0.2s;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='#888'" onclick="parent.loadBrowserUrl('bing.com')">Bing</span>
+                    <span style="cursor: pointer; transition: color 0.2s;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='#888'" onclick="parent.loadBrowserUrl('localhost:3000')">Localhost</span>
+                </div>
+            </body>
+        `;
+
+        // --- VS Code Specialized Logic ---
+        let vscodeFiles = {
+            'index.html': `<!DOCTYPE html>\n<html>\n<head>\n    <title>Kali Project</title>\n</head>\n<body style="background:#000; color:#0f0; font-family:monospace;">\n    <h1>Hello from Kali VS Code!</h1>\n    <p>Testing "Run in Firefox" functionality...</p>\n</body>\n</html>`
+        };
+        let vscodeActiveFile = 'index.html';
+
+        function vscodeCreateFile() {
+            const name = prompt("Enter file name:");
+            if (name) {
+                vscodeFiles[name] = "";
+                vscodeRenderFileList();
+                vscodeOpenFile(name);
+            }
+        }
+
+        function vscodeRenderFileList() {
+            const list = document.getElementById('vscode-file-list');
+            if (!list) return;
+            list.innerHTML = Object.keys(vscodeFiles).map(name => `
+                <div class="vscode-file ${name === vscodeActiveFile ? 'active' : ''}" 
+                     style="margin-left:20px; color:${name === vscodeActiveFile ? '#4dabf7' : '#ccc'}; margin-top:5px; cursor:pointer;"
+                     onclick="vscodeOpenFile('${name}')">${name}</div>
+            `).join('');
+        }
+
+        function vscodeOpenFile(name) {
+            vscodeActiveFile = name;
+            const editor = document.getElementById('vscode-editor');
+            const tab = document.getElementById('vscode-active-tab');
+            if (editor) editor.value = vscodeFiles[name];
+            if (tab) tab.innerText = name;
+            vscodeRenderFileList();
+        }
+
+        function vscodeSaveFile() {
+            const editor = document.getElementById('vscode-editor');
+            if (editor) {
+                vscodeFiles[vscodeActiveFile] = editor.value;
+                alert(`File "${vscodeActiveFile}" saved to virtual memory.`);
+            }
+        }
+
+        // --- Browser Tab Logic ---
+        function addBrowserTab(url = 'about:home') {
+            const id = 'tab-' + Math.random().toString(36).substr(2, 9);
+            const newTab = { id, url, title: 'New Tab' };
+            state.browserTabs.push(newTab);
+            state.activeTabIdx = state.browserTabs.length - 1;
+            
+            const tryAppend = () => {
+                const container = document.getElementById('browser-frames-container');
+                if (container) {
+                    const iframe = document.createElement('iframe');
+                    iframe.id = `frame-${id}`;
+                    iframe.className = 'browser-tab-frame';
+                    iframe.style = 'position:absolute; width:100%; height:100%; border:none; background:#fff; display:none;';
+                    iframe.sandbox = "allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts";
+                    container.appendChild(iframe);
+                    renderBrowserTabs();
+                    switchBrowserTab(state.activeTabIdx);
+                    loadBrowserUrl(url);
+                } else {
+                    setTimeout(tryAppend, 50);
+                }
+            };
+            tryAppend();
+        }
+
+        function switchBrowserTab(idx) {
+            state.activeTabIdx = idx;
+            renderBrowserTabs();
+            const activeTab = state.browserTabs[idx];
+            
+            document.querySelectorAll('.browser-tab-frame').forEach(f => f.style.display = 'none');
+            const frame = document.getElementById(`frame-${activeTab.id}`);
+            if (frame) frame.style.display = 'block';
+            
+            const urlBar = document.getElementById('browser-url');
+            if (urlBar) urlBar.value = activeTab.url;
+        }
+
+        function closeBrowserTab(idx, e) {
+            if (e) e.stopPropagation();
+            const closedTab = state.browserTabs[idx];
+            state.browserTabs.splice(idx, 1);
+            
+            const frame = document.getElementById(`frame-${closedTab.id}`);
+            if (frame) frame.remove();
+
+            if (state.browserTabs.length === 0) {
+                addBrowserTab();
+            } else {
+                state.activeTabIdx = Math.min(state.activeTabIdx, state.browserTabs.length - 1);
+                switchBrowserTab(state.activeTabIdx);
+            }
+        }
+
+        function renderBrowserTabs() {
+            const bar = document.getElementById('browser-tab-bar');
+            if (!bar) return;
+            
+            bar.innerHTML = state.browserTabs.map((tab, i) => `
+                <div onclick="switchBrowserTab(${i})" style="
+                    height:28px; width:150px; background:${i === state.activeTabIdx ? '#2b2a33' : '#1c1b22'};
+                    border-radius:8px 8px 0 0; display:flex; align-items:center; padding:0 10px; gap:10px;
+                    font-size:11px; color:#fff; cursor:pointer; position:relative; border:1px solid #1c1b22; border-bottom:none;
+                ">
+                    <img src="https://img.icons8.com/color/16/globe--v1.png" style="width:14px;">
+                    <span style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${tab.title}</span>
+                    <span onclick="closeBrowserTab(${i}, event)" style="font-size:14px; color:#aaa;">×</span>
+                </div>
+            `).join('');
+        }
+
+        function browserBack() {
+            const activeTab = state.browserTabs[state.activeTabIdx];
+            if (!activeTab) return;
+            const frame = document.getElementById(`frame-${activeTab.id}`);
+            try { frame.contentWindow.history.back(); } catch(e) {}
+        }
+
+        function vscodeRunFirefox() {
+            vscodeSaveFile();
+            
+            if (vscodeActiveFile.endsWith('.py')) {
+                openApp('terminal');
+                const output = document.getElementById('term-output');
+                if (output) {
+                    output.innerHTML += `\n<span class="prompt">root@kali:~/Desktop#</span> python3 ${vscodeActiveFile}\n`;
+                    output.innerHTML += runPythonSim(vscodeActiveFile);
+                    output.parentElement.scrollTop = output.parentElement.scrollHeight;
+                }
+                return;
+            }
+
+            // Open Firefox and point to virtual localhost
+            openApp('browser');
+            
+            setTimeout(() => {
+                const urlBar = document.getElementById('browser-url');
+                if (urlBar) {
+                    urlBar.value = `http://localhost:3000/${vscodeActiveFile}`;
+                    loadBrowserUrl(urlBar.value);
+                }
+            }, 300);
+        }
+
+        function vscodeOpenSettings() {
+            const container = document.getElementById('vscode-editor-container');
+            if (container) {
+                container.innerHTML = `
+                    <div style="height:35px; background:#2d2d2d; display:flex; align-items:center; padding-left:10px; font-size:12px;">
+                        <div style="background:#1e1e1e; height:100%; display:flex; align-items:center; padding:0 20px; border-top:1px solid #4dabf7;">Settings</div>
+                    </div>
+                    <div style="flex:1; background:#1e1e1e; padding:30px; color:#ccc;">
+                        <h2 style="margin-top:0;">Settings</h2>
+                        <div style="margin-bottom:20px;">
+                            <label>Editor Theme</label><br>
+                            <select style="background:#3c3c3c; color:#fff; border:1px solid #555; padding:5px; width:200px; margin-top:5px;">
+                                <option>Dark (Visual Studio)</option>
+                                <option>Light (Visual Studio)</option>
+                                <option>Kali Hack</option>
+                            </select>
+                        </div>
+                        <div style="margin-bottom:20px;">
+                            <label>Font Size</label><br>
+                            <input type="number" value="14" style="background:#3c3c3c; color:#fff; border:1px solid #555; padding:5px; width:200px; margin-top:5px;">
+                        </div>
+                        <button onclick="vscodeShowExplorer()" style="background:#007acc; color:#fff; border:none; padding:8px 20px; cursor:pointer;">Back to Editor</button>
+                    </div>
+                `;
+            }
+        }
+
+        function vscodeShowExplorer() {
+            openApp('code'); // Re-renders the whole app content if closed, but we just want to restore editor
+            const existing = document.getElementById('win-code');
+            if (existing) {
+                const content = existing.querySelector('.window-content');
+                content.innerHTML = renderAppContent('code');
+                vscodeRenderFileList();
+                vscodeOpenFile(vscodeActiveFile);
+            }
+        }
+
+        function handleMsf(e) {
+            if (e.key === 'Enter') {
+                const input = e.target;
+                const cmd = input.value.trim();
+                const output = document.getElementById('msf-output');
+                output.innerHTML += ` ${cmd}\n`;
+                
+                if (cmd === 'help') {
+                    output.innerHTML += `
+Core Commands
+=============
+    Command       Description
+    -------       -----------
+    search        Search for modules
+    use           Select a module
+    exploit       Launch an exploit
+    sessions      List active sessions
+    exit          Exit metasploit\n`;
+                } else if (cmd === 'search heartbleed') {
+                    output.innerHTML += `
+Matching Modules
+================
+   #  Name                                  Disclosure Date  Rank    Check  Description
+   -  ----                                  ---------------  ----    -----  -----------
+   0  auxiliary/scanner/ssl/openssl_heartbleed  2014-04-07   normal  Yes    OpenSSL Heartbeat (Heartbleed) Information Leak\n`;
+                } else if (cmd) {
+                    output.innerHTML += `[-] Unknown command: ${cmd}\n`;
+                }
+                
+                input.value = '';
+                output.parentElement.scrollTop = output.parentElement.scrollHeight;
+            }
+        }
+
+        function updateClock() {
+            const now = new Date();
+            const options = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+            document.getElementById('current-time').innerText = now.toLocaleString('en-US', options);
+        }
+
+        
+
+        // --- Python Simulation Logic ---
+        function runPythonSim(filename) {
+            const content = vscodeFiles[filename] || (state.fs.root.children.root.children.Desktop.children[filename] ? state.fs.root.children.root.children.Desktop.children[filename].content : null);
+            
+            if (!content) return `<span style="color:#ff5f56;">python3: can't open file '${filename}': [Errno 2] No such file or directory</span>`;
+
+            let output = '';
+            const lines = content.split('\n');
+            
+            output += `<span style="color:#aaa;">[Running ${filename}...]</span>\n`;
+            
+            lines.forEach(line => {
+                const trimLine = line.trim();
+                if (trimLine.startsWith('print(')) {
+                    // Basic print simulation
+                    let msg = trimLine.match(/print\((['"])(.*)\1\)/);
+                    if (msg) output += msg[2] + '\n';
+                } else if (trimLine.startsWith('import ')) {
+                    // Just acknowledge imports
+                } else if (trimLine && !trimLine.startsWith('#')) {
+                    // Mock logic for other commands
+                    if (trimLine.includes('acquired')) output += `<span style="color:#27c93f;">Target acquired...</span>\n`;
+                    if (trimLine.includes('os.system')) output += `<span style="color:#ffbd2e;">Executing system command...</span>\n`;
+                }
+            });
+
+            return output || `<span style="color:#aaa;">(Process finished with exit code 0)</span>`;
+        }
+
+        // --- Browser Core Logic ---
+        function loadBrowserUrl(url) {
+            if (url === 'home') url = 'about:home';
+            if (state.activeTabIdx === -1) return;
+            const activeTab = state.browserTabs[state.activeTabIdx];
+            const frame = document.getElementById(`frame-${activeTab.id}`);
+            const urlBar = document.getElementById('browser-url');
+            if (!frame) return;
+
+            let target = url.trim();
+            activeTab.url = target;
+            if (urlBar) urlBar.value = target;
+
+            // Prevent blank load
+            if (!target || target === 'about:home') {
+                frame.srcdoc = BROWSER_HOME;
+                activeTab.title = 'Kali Home';
+                renderBrowserTabs();
+                return;
+            }
+
+            // Virtual Localhost
+            if (target.includes('localhost:3000')) {
+                const fileName = target.split('/').pop() || 'index.html';
+                const content = vscodeFiles[fileName];
+                frame.srcdoc = content !== undefined ? content : `<h1>404 Not Found</h1><p>${fileName} not found on server.</p>`;
+                activeTab.title = fileName;
+                renderBrowserTabs();
+                return;
+            }
+
+            // Simulation Check
+            const domain = target.toLowerCase().replace(/https?:\/\//, '').replace(/www\./, '').split('/')[0];
+            const restricted = ['youtube.com', 'google.com', 'facebook.com', 'twitter.com'];
+            
+            if (restricted.includes(domain)) {
+                frame.srcdoc = getRestrictedContent(domain);
+                activeTab.title = domain.split('.')[0].toUpperCase();
+                renderBrowserTabs();
+                return;
+            }
+
+            // Normal URL or Search
+            const isUrl = (target.includes('.') && !target.includes(' ')) || target.startsWith('http');
+            frame.removeAttribute('srcdoc');
+            if (isUrl) {
+                if (!target.startsWith('http')) target = 'https://' + target;
+                frame.src = target;
+                activeTab.title = domain;
+            } else {
+                const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(target)}&igu=1`;
+                frame.src = searchUrl;
+                activeTab.title = 'Search: ' + target;
+            }
+            renderBrowserTabs();
+        }
+
+        function getRestrictedContent(domain) {
+            if (domain === 'youtube.com') return `
+                <div style="background:#0f0f0f; color:white; height:100vh; padding:20px; font-family:sans-serif;">
+                    <div style="display:flex; align-items:center; gap:20px; margin-bottom:30px;">
+                        <img src="https://img.icons8.com/color/48/youtube-play.png" style="width:40px;">
+                        <h1 style="font-size:24px;">YouTube Emulator</h1>
+                    </div>
+                    <div style="background:#222; width:100%; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; flex-direction:column; border-radius:12px;">
+                        <img src="https://img.icons8.com/fluency/96/lock.png" style="width:64px; margin-bottom:20px;">
+                        <p style="font-size:18px;">YouTube blocks embedding in simulators for security.</p>
+                        <p style="color:#aaa; font-size:14px;">In a real Kali environment, this would open the native app.</p>
+                    </div>
+                </div>`;
+            if (domain === 'google.com') return `
+                <div style="background:white; color:#333; height:100vh; padding:40px; font-family:sans-serif; text-align:center;">
+                    <h1 style="font-size:64px; margin-bottom:40px;"><span style="color:#4285f4">G</span><span style="color:#ea4335">o</span><span style="color:#fbbc05">o</span><span style="color:#4285f4">g</span><span style="color:#34a853">l</span><span style="color:#ea4335">e</span></h1>
+                    <div style="max-width:600px; margin:0 auto; padding:12px 20px; border:1px solid #dfe1e5; border-radius:24px; text-align:left; color:#9aa0a6;">Search...</div>
+                    <p style="margin-top:20px; color:#5f6368;">Simulation Mode active. Google prevents embedding via iFrame.</p>
+                </div>`;
+            return `<div style="padding:40px; text-align:center;">Simulation Mode</div>`;
+        }
+
+        // --- Window System ---
+        function openApp(appId) {
+            const existing = state.windows.find(w => w.id === appId);
+            if (existing) {
+                focusWindow(appId);
+                return;
+            }
+
+            const win = document.createElement('div');
+            win.className = 'window fade-in';
+            win.id = `win-${appId}`;
+            win.style.width = '700px';
+            win.style.height = '450px';
+            win.style.left = (100 + state.windows.length * 30) + 'px';
+            win.style.top = (100 + state.windows.length * 30) + 'px';
+            win.style.zIndex = ++state.zIndex;
+
+            const title = appId.charAt(0).toUpperCase() + appId.slice(1);
+            win.onmousedown = () => focusWindow(appId);
+            win.innerHTML = `
+                <div class="window-header" onmousedown="startDrag(event, '${appId}')" ondblclick="toggleMaximize('${appId}')">
+                    <div class="window-controls">
+                        <div class="control-dot dot-close" onclick="closeWindow('${appId}')"></div>
+                        <div class="control-dot dot-minimize" onclick="minimizeWindow('${appId}')"></div>
+                        <div class="control-dot dot-maximize" onclick="toggleMaximize('${appId}')"></div>
+                    </div>
+                    <div class="window-title">${title} - Kali Linux</div>
+                </div>
+                <div class="window-content" id="content-${appId}">
+                    ${renderAppContent(appId)}
+                </div>
+            `;
+
+            document.body.appendChild(win);
+            state.windows.push({ id: appId, element: win });
+            
+            if (appId === 'terminal') {
+                setTimeout(() => document.getElementById('term-input').focus(), 50);
+            }
+            if (appId === 'browser') {
+                setTimeout(() => {
+                    const container = document.getElementById('browser-tab-bar');
+                    if (container) {
+                        if (state.browserTabs.length === 0) {
+                            addBrowserTab();
+                        } else {
+                            renderBrowserTabs();
+                            switchBrowserTab(state.activeTabIdx);
+                        }
+                    } else {
+                        // Retry if DOM not ready
+                        openApp(appId);
+                    }
+                }, 100);
+            }
+        }
+
+        function renderAppContent(appId) {
+            if (appId === 'terminal') {
+                return `
+                    <div class="terminal-container" onclick="document.getElementById('term-input').focus()">
+                        <div class="terminal-output" id="term-output">Kali GNU/Linux Rolling 2024.1
+Last login: Jan 31 12:46:00 on tty1
+Type 'help' for available commands.</div>
+                        <div class="terminal-line">
+                            <span class="prompt">root@kali:~/Desktop#</span>
+                            <input type="text" id="term-input" class="terminal-input" autocomplete="off" spellcheck="false">
+                        </div>
+                    </div>
+                `;
+            }
+            if (appId === 'files') {
+                return `<div class="fm-container" id="fm-view">${renderFiles()}</div>`;
+            }
+            if (appId === 'browser') {
+                return `
+                    <div style="display:flex; flex-direction:column; height:100%; background:#2b2a33;">
+                        <!-- Tab Bar -->
+                        <div id="browser-tab-bar" style="height:35px; background:#1c1b22; display:flex; align-items:flex-end; padding:0 10px; gap:4px; border-bottom:1px solid #000;">
+                            <!-- Tabs go here -->
+                        </div>
+                        <div style="height:40px; background:#2b2a33; display:flex; align-items:center; padding:0 10px; gap:10px;">
+                            <div style="color:#aaa; display:flex; gap:10px; font-size:16px; cursor:pointer;">
+                                <span onclick="browserBack()">←</span>
+                                <span>→</span>
+                                <span onclick="loadBrowserUrl(document.getElementById('browser-url').value)">↻</span>
+                            </div>
+                            <input type="text" id="browser-url" value="about:home" 
+                                style="flex:1; background:#42414d; height:28px; border-radius:14px; border:none; padding:0 15px; color:#fff; font-size:12px; outline:none;"
+                                onkeydown="if(event.key==='Enter') loadBrowserUrl(this.value)">
+                            <div style="color:#aaa; cursor:pointer;" onclick="loadBrowserUrl('home')">🏠</div>
+                            <div style="color:#aaa; cursor:pointer;" onclick="addBrowserTab()">+</div>
+                            <div style="color:#aaa; cursor:pointer;">☰</div>
+                        </div>
+                        <div id="browser-frames-container" style="flex:1; position:relative; background:#fff;">
+                            <!-- Iframes for tabs go here -->
+                        </div>
+                    </div>
+                `;
+            }
+            if (appId === 'code') {
+                return `
+                    <div style="display:flex; height:100%; background:#1e1e1e; flex-direction:column;">
+                        <div style="height:35px; background:#323233; display:flex; align-items:center; padding:0 10px; font-size:12px; color:#ccc; border-bottom:1px solid #2b2b2b;">
+                            <div style="margin-right:15px; cursor:pointer;" onclick="vscodeCreateFile()">File</div>
+                            <div style="margin-right:15px; cursor:pointer;" onclick="vscodeSaveFile()">Save</div>
+                            <div style="margin-right:15px; cursor:pointer;" onclick="vscodeRunFirefox()">Run</div>
+                            <div style="margin-right:15px; cursor:pointer;" onclick="vscodeOpenSettings()">Settings</div>
+                        </div>
+                        <div style="flex:1; display:flex;">
+                            <div style="width:50px; background:#333333; display:flex; flex-direction:column; align-items:center; padding-top:10px; gap:20px;">
+                                <img src="https://img.icons8.com/material-outlined/24/ffffff/copy.png" onclick="vscodeShowExplorer()">
+                                <img src="https://img.icons8.com/material-outlined/24/666666/search.png">
+                                <img src="https://img.icons8.com/material-outlined/24/666666/settings.png" onclick="vscodeOpenSettings()">
+                            </div>
+                            <div id="vscode-sidebar" style="width:200px; background:#252526; border-right:1px solid #333; padding:10px; font-size:12px; color:#ccc;">
+                                <div style="font-weight:bold; margin-bottom:10px; text-transform:uppercase; display:flex; justify-content:space-between;">
+                                    <span>Explorer</span>
+                                    <span style="cursor:pointer;" onclick="vscodeCreateFile()">+</span>
+                                </div>
+                                <div style="margin-left:5px;">▼ KALI-PROJECT</div>
+                                <div id="vscode-file-list">
+                                    <div class="vscode-file active" style="margin-left:20px; color:#4dabf7; margin-top:5px; cursor:pointer;">index.html</div>
+                                </div>
+                            </div>
+                            <div id="vscode-editor-container" style="flex:1; display:flex; flex-direction:column;">
+                                <div style="height:35px; background:#2d2d2d; display:flex; align-items:center; padding-left:10px; font-size:12px;">
+                                    <div id="vscode-active-tab" style="background:#1e1e1e; height:100%; display:flex; align-items:center; padding:0 20px; border-top:1px solid #4dabf7;">index.html</div>
+                                </div>
+                                <textarea id="vscode-editor" style="flex:1; background:#1e1e1e; border:none; padding:20px; color:#d4d4d4; font-family:var(--font-mono); font-size:14px; outline:none; font-weight:300; resize:none;" spellcheck="false"><!DOCTYPE html>
+<html>
+<head>
+    <title>Kali Project</title>
+</head>
+<body style="background:#000; color:#0f0; font-family:monospace;">
+    <h1>Hello from Kali VS Code!</h1>
+    <p>Testing "Run in Firefox" functionality...</p>
+</body>
+</html></textarea>
+                            </div>
+                        </div>
+                        <div style="height:22px; background:#007acc; display:flex; align-items:center; padding:0 10px; font-size:11px; color:#fff;">
+                            <span>Main*</span>
+                            <span style="margin-left:auto;">UTF-8</span>
+                        </div>
+                    </div>
+                `;
+            }
+            if (appId === 'msf') {
+                return `
+                    <div class="terminal-container" style="background:#000;">
+                        <div class="terminal-output" id="msf-output" style="color:#f00;">
+      .:.   .::.   .:.
+   .:.      .::.      .:.
+.:.         .::.         .:.
+::          .::.          ::
+::          .::.          ::
+::          .::.          ::
+::          .::.          ::
+ ::        .::.        ::
+  ::      .::.      ::
+    ::   .::.   ::
+       ::.  .::
+          ::
+          
+       =[ metasploit v6.3.43-dev                          ]
++ -- --=[ 2384 exploits - 1238 auxiliary - 418 post       ]
++ -- --=[ 964 payloads - 46 encoders - 11 nops            ]
++ -- --=[ 9 evasion                                       ]
+
+Metasploit pro? No, this is Kali Simulator.
+
+msf6 > </div>
+                        <div class="terminal-line">
+                            <span style="color:#f00; font-weight:bold;">msf6 > </span>
+                            <input type="text" id="msf-input" class="terminal-input" style="color:#fff;" autocomplete="off" spellcheck="false" onkeydown="handleMsf(event)">
+                        </div>
+                    </div>
+                `;
+            }
+            if (appId === 'leafpad') {
+                return `
+                    <textarea id="editor-text" style="width:100%; height:100%; background:#fff; color:#000; padding:15px; border:none; resize:none; font-family:var(--font-mono); font-size:14px;" spellcheck="false"></textarea>
+                `;
+            }
+            if (appId === 'settings') {
+                return `
+                    <div style="display:flex; height:100%; background:#0b0c10; color:#eee; font-family:var(--font-ui);">
+                        <!-- Sidebar Tabs -->
+                        <div style="width:180px; background:#181a21; border-right:1px solid #2a2d37; padding:15px 0;">
+                            <div class="settings-tab active" onclick="switchSettingsTab('appearance', this)" style="padding:10px 20px; cursor:pointer; background:#2c89ff; color:#fff; transition:0.2s;">Appearance</div>
+                            <div class="settings-tab" onclick="switchSettingsTab('effects', this)" style="padding:10px 20px; cursor:pointer; transition:0.2s; color:#888;">Effects</div>
+                            <div class="settings-tab" onclick="switchSettingsTab('system', this)" style="padding:10px 20px; cursor:pointer; transition:0.2s; color:#888;">System</div>
+                            <div class="settings-tab" onclick="switchSettingsTab('about', this)" style="padding:10px 20px; cursor:pointer; transition:0.2s; color:#888;">About</div>
+                        </div>
+
+                        <!-- Content Area -->
+                        <div id="settings-content-root" style="flex:1; padding:30px; overflow-y:auto; background:#0b0c10;">
+                            
+                            <!-- Tab: Appearance -->
+                            <div id="set-tab-appearance" class="settings-page">
+                                <h3 style="margin-top:0; color:#2c89ff;">Desktop Background</h3>
+                                <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:15px; margin-bottom:30px;">
+                                    <div style="aspect-ratio:16/9; background:url('https://w.wallhaven.cc/full/vq/wallhaven-vq67p8.jpg') center/cover; border:2px solid #2c89ff; border-radius:8px; cursor:pointer;" onclick="setWallpaper('https://w.wallhaven.cc/full/vq/wallhaven-vq67p8.jpg')"></div>
+                                    <div style="aspect-ratio:16/9; background:url('https://w.wallhaven.cc/full/pk/wallhaven-pk399p.jpg') center/cover; border-radius:8px; cursor:pointer;" onclick="setWallpaper('https://w.wallhaven.cc/full/pk/wallhaven-pk399p.jpg')"></div>
+                                    <div style="aspect-ratio:16/9; background:url('https://w.wallhaven.cc/full/72/wallhaven-72ex9e.jpg') center/cover; border-radius:8px; cursor:pointer;" onclick="setWallpaper('https://w.wallhaven.cc/full/72/wallhaven-72ex9e.jpg')"></div>
+                                    <div style="aspect-ratio:16/9; background:url('https://w.wallhaven.cc/full/8o/wallhaven-8o9g62.jpg') center/cover; border-radius:8px; cursor:pointer;" onclick="setWallpaper('https://w.wallhaven.cc/full/8o/wallhaven-8o9g62.jpg')"></div>
+                                    <div style="aspect-ratio:16/9; background:#181a21; border-radius:8px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#555; border:1px dashed #333;" onclick="uploadWallpaper()">
+                                        <span style="font-size:20px;">+</span>
+                                        <span style="font-size:10px;">Upload</span>
+                                    </div>
+                                    <div style="aspect-ratio:16/9; background:#000; border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:center; color:#444;" onclick="setWallpaper('')">Solid</div>
+                                </div>
+
+                                <h3 style="color:#2c89ff;">System Theme</h3>
+                                <div style="display:flex; gap:12px; margin-bottom:30px;">
+                                    <button onclick="setTheme('dark')" style="background:#181a21; color:#fff; border:1px solid #2c89ff; padding:10px 20px; border-radius:6px; cursor:pointer;">Kali Dark</button>
+                                    <button onclick="setTheme('light')" style="background:#fff; color:#333; border:1px solid #ddd; padding:10px 20px; border-radius:6px; cursor:pointer;">Kali Light</button>
+                                    <button onclick="setTheme('matrix')" style="background:#000; color:#0f0; border:1px solid #0f0; padding:10px 20px; border-radius:6px; cursor:pointer; font-family:var(--font-mono);">Matrix Mode</button>
+                                </div>
+                            </div>
+
+                            <!-- Tab: Effects -->
+                            <div id="set-tab-effects" class="settings-page" style="display:none;">
+                                <h3 style="margin-top:0; color:#2c89ff;">Glass Transparency</h3>
+                                <input type="range" min="30" max="100" value="70" style="width:100%; margin-bottom:10px;" 
+                                    oninput="document.documentElement.style.setProperty('--glass-bg', 'rgba(15, 17, 26, ' + this.value/100 + ')')">
+                                <p style="font-size:12px; color:#666; margin-bottom:30px;">Adjust the opacity of window backgrounds and panels.</p>
+
+                                <h3 style="color:#2c89ff;">Dock Position</h3>
+                                <div style="display:flex; gap:10px;">
+                                    <button onclick="document.querySelector('.dock').style.bottom='20px'; document.querySelector('.dock').style.top='auto';" style="background:#181a21; border:1px solid #333; color:#eee; padding:8px 15px; border-radius:4px; cursor:pointer;">Bottom</button>
+                                    <button onclick="document.querySelector('.dock').style.top='40px'; document.querySelector('.dock').style.bottom='auto';" style="background:#181a21; border:1px solid #333; color:#eee; padding:8px 15px; border-radius:4px; cursor:pointer;">Top</button>
+                                </div>
+                            </div>
+
+                            <!-- Tab: System -->
+                            <div id="set-tab-system" class="settings-page" style="display:none;">
+                                <h3 style="margin-top:0; color:#2c89ff;">System Information</h3>
+                                <div style="background:#181a21; padding:20px; border-radius:8px; border:1px solid #2a2d37;">
+                                    <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                                        <span style="color:#888;">Operating System</span>
+                                        <span>Kali GNU/Linux Simulator v2.4</span>
+                                    </div>
+                                    <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                                        <span style="color:#888;">Codebase Size</span>
+                                        <span style="color:#27c93f;">1,700+ Lines of Pure JS/HTML/CSS</span>
+                                    </div>
+                                    <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                                        <span style="color:#888;">Environment</span>
+                                        <span>Standalone Browser Implementation</span>
+                                    </div>
+                                    <div style="display:flex; justify-content:space-between;">
+                                        <span style="color:#888;">Status</span>
+                                        <span style="color:#ffbd2e;">Operational</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Tab: About -->
+                            <div id="set-tab-about" class="settings-page" style="display:none; text-align:center; padding-top:20px;">
+                                <img src="./firefox.png" style="width:80px; margin-bottom:15px; border-radius:20px;">
+                                <h2 style="margin:5px 0; color:#fff;">Md. Abdul Mannan</h2>
+                                <p style="color:#2c89ff; margin-bottom:20px; font-weight:600;">Frontend Developer</p>
+                                
+                                <div style="background:#181a21; padding:25px; border-radius:12px; border:1px solid #2a2d37; display:inline-block; text-align:left; min-width:300px;">
+                                    <div style="margin-bottom:12px; display:flex; align-items:center; gap:10px;">
+                                        <img src="https://img.icons8.com/material-rounded/24/2c89ff/mail.png" style="width:18px;">
+                                        <a href="mailto:muhammadabdulmannan21@gmail.com" style="color:#eee; text-decoration:none;">muhammadabdulmannan21@gmail.com</a>
+                                    </div>
+                                    <div style="margin-bottom:12px; display:flex; align-items:center; gap:10px;">
+                                        <img src="https://img.icons8.com/material-rounded/24/2c89ff/phone.png" style="width:18px;">
+                                        <span style="color:#eee;">+880 1581263462</span>
+                                    </div>
+                                    <div style="display:flex; gap:15px; margin-top:20px; justify-content:center;">
+                                        <a href="https://github.com/muhammadAbdulMannan2022" target="_blank" style="background:#2c89ff; color:#fff; padding:8px 20px; border-radius:6px; text-decoration:none; font-size:12px; font-weight:bold;">GitHub</a>
+                                        <a href="https://www.linkedin.com/in/muhammad-abdul-mannan-625299280/" target="_blank" style="background:#0077b5; color:#fff; padding:8px 20px; border-radius:6px; text-decoration:none; font-size:12px; font-weight:bold;">LinkedIn</a>
+                                    </div>
+                                </div>
+                                <p style="font-size:11px; color:#555; margin-top:30px;">Proudly developed with over 1700 lines of custom code.</p>
+                            </div>
+
+                        </div>
+                    </div>
+                `;
+            }
+            if (appId === 'media') {
+                return `
+                    <div id="media-container" style="display:flex; flex-direction:column; height:100%; background:#000; justify-content:center; align-items:center; color:#666;">
+                        <img src="https://img.icons8.com/color/96/gallery.png" style="width:64px; opacity:0.5;">
+                        <p>No media selected</p>
+                    </div>
+                `;
+            }
+            return `<div style="padding:40px; text-align:center;">
+                <img src="https://img.icons8.com/color/96/error.png" style="width:64px; margin-bottom:15px;"><br>
+                <b>${appId}</b> is coming soon in the next update.
+            </div>`;
+        }
+
+        function closeWindow(appId) {
+            const win = document.getElementById(`win-${appId}`);
+            win.style.opacity = '0';
+            win.style.transform = 'scale(0.95)';
+            setTimeout(() => {
+                win.remove();
+                state.windows = state.windows.filter(w => w.id !== appId);
+            }, 200);
+        }
+
+        function focusWindow(appId) {
+            const win = document.getElementById(`win-${appId}`);
+            if (win) {
+                state.zIndex += 10;
+                win.style.zIndex = state.zIndex;
+                win.classList.remove('minimized');
+            }
+        }
+
+        function toggleMaximize(appId) {
+            const win = document.getElementById(`win-${appId}`);
+            win.classList.toggle('maximized');
+            focusWindow(appId);
+        }
+
+        function minimizeWindow(appId) {
+            const win = document.getElementById(`win-${appId}`);
+            win.classList.add('minimized');
+        }
+
+        // --- Terminal Logic ---
+        document.addEventListener('keydown', e => {
+            if (e.target.id === 'term-input' && e.key === 'Enter') {
+                const input = e.target;
+                const cmd = input.value.trim();
+                const output = document.getElementById('term-output');
+                
+                output.innerHTML += `\n<span class="prompt">root@kali:~/Desktop#</span> ${cmd}`;
+                
+                const response = processCommand(cmd);
+                if (response) output.innerHTML += `\n${response}`;
+                
+                input.value = '';
+                output.parentElement.scrollTop = output.parentElement.scrollHeight;
+            }
+        });
+
+        function processCommand(line) {
+            const args = line.split(' ');
+            const cmd = args[0].toLowerCase();
+
+            switch(cmd) {
+                case 'help':
+                    return `Available commands:
+  help      - Show this help message
+  ls        - List directory contents
+  cat       - Read file content
+  whoami    - Print effective userid
+  clear     - Clear the terminal screen
+  neofetch  - Show system information
+  matrix    - "Wake up, Neo..."
+  nmap      - Network exploration tool (simulated)
+  date      - Print the system date and time`;
+                case 'ls':
+                    return 'welcome.txt   nmap-scan.log   exploit.py';
+                case 'whoami':
+                    return 'root';
+                case 'date':
+                    return new Date().toString();
+                case 'python3':
+                case 'python':
+                    if (!args[1]) return 'Python 3.11.4 (main, Jun  7 2024, 00:00:00)\nType "help", "copyright", "credits" or "license" for more information.\n>>> (Simulated REPL - use "python3 filename.py")';
+                    return runPythonSim(args[1]);
+                case 'mkdir':
+                    if (!args[1]) return 'mkdir: missing operand';
+                    return `mkdir: created directory '${args[1]}'`;
+                case 'touch':
+                    if (!args[1]) return 'touch: missing file operand';
+                    return '';
+                case 'rm':
+                    if (!args[1]) return 'rm: missing operand';
+                    return `rm: removed '${args[1]}'`;
+                case 'clear':
+                    document.getElementById('term-output').innerHTML = '';
+                    return '';
+                case 'cat':
+                    if (args[1] === 'welcome.txt') return 'Welcome to Kali Linux Simulator!\nType "help" in terminal to see commands.';
+                    if (!args[1]) return 'Usage: cat [filename]';
+                    return `cat: ${args[1]}: No such file or directory`;
+                case 'neofetch':
+                    return `<span style="color:#2c89ff">
+       .mMMMMMMMm.           root@kali
+      mMMMMMMMMMMMm          ---------
+     mMMMMMMMMMMMMMm         OS: Kali GNU/Linux Rolling x86_64
+    mMMMMMMMMMMMMMMMm        Kernel: 6.6.9-kali1-amd64
+   mMMMMMMMMMMMMMMMMMm       Uptime: 1 hour, 23 mins
+  mMMMMMMMMMMMMMMMMMMMm      Packages: 2453 (dpkg)
+ mMMMMMMMMM   MMMMMMMMMm     Shell: zsh 5.9
+ mMMMMMMMM     MMMMMMMMm     Resolution: 1920x1080
+ mMMMMMMM       MMMMMMMm     DE: Xfce 4.18
+ mMMMMMM         MMMMMMm     WM: Xfwm4
+ mMMMMm           mMMMMm     CPU: AMD Ryzen 9 5950X (32) @ 3.400GHz
+  mMMm             mMMm      GPU: NVIDIA GeForce RTX 3090
+   mm               mm       Memory: 8421MiB / 64239MiB
+</span>`;
+                case 'nmap':
+                    return `Starting Nmap 7.94 ( https://nmap.org ) at 2024-01-31 12:46
+Nmap scan report for google.com (142.250.190.46)
+Host is up (0.012s latency).
+PORT    STATE SERVICE
+80/tcp  open  http
+443/tcp open  https
+All 1000 scanned ports on google.com are in ignored states.`;
+                case 'matrix':
+                    startMatrix();
+                    return 'Matrix started... (check background)';
+                default:
+                    if (!line) return '';
+                    return `bash: ${cmd}: command not found`;
+            }
+        }
+
+        // --- Dragging Logic ---
+        let dragTarget = null;
+        let offset = { x: 0, y: 0 };
+
+        function startDrag(e, appId) {
+            dragTarget = document.getElementById(`win-${appId}`);
+            focusWindow(appId);
+            const rect = dragTarget.getBoundingClientRect();
+            offset.x = e.clientX - rect.left;
+            offset.y = e.clientY - rect.top;
+            
+            document.addEventListener('mousemove', onDrag);
+            document.addEventListener('mouseup', stopDrag);
+        }
+
+        function onDrag(e) {
+            if (!dragTarget) return;
+            dragTarget.style.left = (e.clientX - offset.x) + 'px';
+            dragTarget.style.top = (e.clientY - offset.y) + 'px';
+        }
+
+        function stopDrag() {
+            dragTarget = null;
+            document.removeEventListener('mousemove', onDrag);
+            document.removeEventListener('mouseup', stopDrag);
+        }
+
+        // --- File System UI ---
+        function renderDesktop() {
+            const container = document.getElementById('main-desktop');
+            container.innerHTML = ''; // Clear first
+            
+            const standardIcons = [
+                { name: 'Computer', img: 'https://img.icons8.com/color/96/monitor.png', app: 'files' },
+                { name: 'Home', img: 'https://img.icons8.com/color/96/home.png', app: 'files' },
+                { name: 'Trash', img: 'https://img.icons8.com/color/96/trash.png', app: 'files' }
+            ];
+
+            // Render standard icons
+            standardIcons.forEach(icon => renderIcon(container, icon));
+
+            // Render user files from Desktop directory
+            const desktopFiles = state.fs.root.children.root.children.Desktop.children;
+            Object.keys(desktopFiles).forEach(name => {
+                const file = desktopFiles[name];
+                let iconUrl = 'https://img.icons8.com/color/96/file.png';
+                if (file.mimeType?.startsWith('image/')) iconUrl = file.content;
+                if (file.mimeType?.startsWith('video/')) iconUrl = 'https://img.icons8.com/color/96/video-file.png';
+                
+                renderIcon(container, {
+                    name,
+                    img: iconUrl,
+                    isUserFile: true,
+                    content: file.content,
+                    mimeType: file.mimeType
+                });
+            });
+        }
+
+        function renderIcon(container, icon) {
+            const el = document.createElement('div');
+            el.className = 'desktop-icon';
+            
+            el.onclick = (e) => {
+                e.stopPropagation();
+                document.querySelectorAll('.desktop-icon, .fm-item').forEach(i => i.style.background = 'transparent');
+                el.style.background = 'rgba(255,255,255,0.1)';
+                el.style.outline = '1px solid rgba(255,255,255,0.2)';
+            };
+
+            el.ondblclick = () => {
+                if (icon.isUserFile) {
+                    openFile(icon.name, icon.content, icon.mimeType);
+                } else if (icon.name === 'Home') {
+                    state.cwd = ['root', 'root'];
+                    openApp('files');
+                } else if (icon.name === 'Computer') {
+                    state.cwd = ['root'];
+                    openApp('files');
+                } else {
+                    openApp(icon.app);
+                }
+            };
+
+            el.oncontextmenu = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                showFileContextMenu(e, icon.name, true);
+            };
+            
+            const imgStyle = icon.isUserFile && icon.mimeType?.startsWith('image/') 
+                ? 'width:48px; height:48px; object-fit:cover; border-radius:4px;' 
+                : 'width:48px; height:48px;';
+                
+            el.innerHTML = `
+                <img src="${icon.img}" style="${imgStyle}" alt="${icon.name}">
+                <span>${icon.name}</span>
+            `;
+            container.appendChild(el);
+        }
+
+        function setWallpaper(url) {
+            const bg = document.querySelector('.desktop-bg');
+            if (url) {
+                bg.style.backgroundImage = `url('${url}')`;
+                bg.style.backgroundColor = 'transparent';
+            } else {
+                bg.style.backgroundImage = 'none';
+                bg.style.backgroundColor = '#05070a';
+            }
+        }
+
+        function uploadWallpaper() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'image/*';
+            input.onchange = e => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = event => {
+                        setWallpaper(event.target.result);
+                    };
+                    reader.readAsDataURL(file);
+                }
+            };
+            input.click();
+        }
+
+        function setTheme(mode) {
+            const root = document.querySelector(':root');
+            if (mode === 'light') {
+                root.style.setProperty('--kali-dark', '#f5f5f5');
+                root.style.setProperty('--text-main', '#333');
+                root.style.setProperty('--glass-bg', 'rgba(255, 255, 255, 0.8)');
+            } else {
+                root.style.setProperty('--kali-dark', '#0f111a');
+                root.style.setProperty('--text-main', '#cdd6f4');
+                root.style.setProperty('--glass-bg', 'rgba(15, 17, 26, 0.7)');
+            }
+            if (mode === 'matrix') startMatrix();
+        }
+
+        function switchSettingsTab(tab, btn) {
+            // Update buttons
+            const buttons = document.querySelectorAll('.settings-tab');
+            buttons.forEach(b => {
+                b.style.background = 'transparent';
+                b.style.color = '#888';
+                b.classList.remove('active');
+            });
+            btn.style.background = '#2c89ff';
+            btn.style.color = '#fff';
+            btn.classList.add('active');
+
+            // Update pages
+            const pages = document.querySelectorAll('.settings-page');
+            pages.forEach(p => p.style.display = 'none');
+            document.getElementById(`set-tab-${tab}`).style.display = 'block';
+        }
+
+        function renderFiles(path = ['root', 'root', 'Desktop']) {
+            let current = state.fs.root;
+            path.forEach(p => {
+                if (current.children && current.children[p]) {
+                    current = current.children[p];
+                }
+            });
+
+            const children = current.children || {};
+            let html = '';
+            
+            // Add ".." if not at root
+            if (path.length > 0) {
+                html += `
+                    <div class="fm-item" onclick="navigateUp()">
+                        <img src="https://img.icons8.com/color/96/up-left.png" style="width:48px;">
+                        <span>..</span>
+                    </div>
+                `;
+            }
+
+            Object.keys(children).forEach(name => {
+                const item = children[name];
+                const icon = item.type === 'dir' 
+                    ? 'https://img.icons8.com/color/96/folder-invoices.png'
+                    : 'https://img.icons8.com/color/96/file.png';
+                
+                html += `
+                    <div class="fm-item" 
+                         onclick="this.parentElement.querySelectorAll('.fm-item').forEach(i=>i.style.background='transparent'); this.style.background='rgba(255,255,255,0.1)';" 
+                         ondblclick="openFsItem('${name}')"
+                         oncontextmenu="event.preventDefault(); event.stopPropagation(); showFileContextMenu(event, '${name}', false)">
+                        <img src="${icon}" style="width:48px;">
+                        <span>${name}</span>
+                    </div>
+                `;
+            });
+            return html;
+        }
+
+        function openFsItem(name) {
+            // Find current dir
+            let current = state.fs.root;
+            state.cwd.forEach(p => {
+                if (current.children && current.children[p]) current = current.children[p];
+            });
+
+            const item = current.children[name];
+            if (item.type === 'dir') {
+                state.cwd.push(name);
+                const view = document.getElementById('fm-view');
+                if (view) view.innerHTML = renderFiles(state.cwd);
+            } else {
+                openFile(name, item.content);
+            }
+        }
+
+        function navigateUp() {
+            if (state.cwd.length > 0) {
+                state.cwd.pop();
+                const view = document.getElementById('fm-view');
+                if (view) view.innerHTML = renderFiles(state.cwd);
+            }
+        }
+
+        function showFileContextMenu(e, name, isDesktop) {
+            let menu = document.getElementById('file-ctx');
+            if (!menu) {
+                menu = document.createElement('div');
+                menu.id = 'file-ctx';
+                menu.className = 'context-menu';
+                document.body.appendChild(menu);
+            }
+            
+            menu.style.display = 'flex';
+            menu.style.left = e.pageX + 'px';
+            menu.style.top = e.pageY + 'px';
+
+            // Find file content to check if it's an image
+            let current = state.fs.root;
+            const path = isDesktop ? ['root', 'root', 'Desktop'] : state.cwd;
+            path.forEach(p => { if (current.children && current.children[p]) current = current.children[p]; });
+            const item = current.children[name];
+            const isImage = item && item.mimeType && item.mimeType.startsWith('image/');
+            
+            menu.innerHTML = `
+                <div class="context-item" onclick="isDesktop ? document.getElementById('file-ctx')._target.openDbl() : openFsItem('${name}')">Open</div>
+                ${isImage ? `<div class="context-item" onclick="setAsWallpaper('${name}', ${isDesktop})">Set as Wallpaper</div>` : ''}
+                <div class="context-item" onclick="deleteFsItem('${name}', ${isDesktop})">Delete</div>
+                <div class="context-divider"></div>
+                <div class="context-item" onclick="alert('Rename coming soon')">Rename</div>
+            `;
+            
+            if (isDesktop) {
+                menu._target = {
+                    openDbl: () => {
+                        const icons = document.querySelectorAll('.desktop-icon');
+                        for (let icon of icons) {
+                            if (icon.querySelector('span').innerText === name) {
+                                icon.ondblclick();
+                                break;
+                            }
+                        }
+                    }
+                };
+            }
+        }
+
+        function setAsWallpaper(name, isDesktop) {
+            document.getElementById('file-ctx').style.display = 'none';
+            let current = state.fs.root;
+            const path = isDesktop ? ['root', 'root', 'Desktop'] : state.cwd;
+            path.forEach(p => { if (current.children && current.children[p]) current = current.children[p]; });
+            const item = current.children[name];
+            if (item && item.content) {
+                setWallpaper(item.content);
+            }
+        }
+
+        function deleteFsItem(name, isDesktop) {
+            document.getElementById('file-ctx').style.display = 'none';
+            if (!confirm(`Are you sure you want to delete "${name}"?`)) return;
+            
+            let current = state.fs.root;
+            const path = isDesktop ? ['root', 'root', 'Desktop'] : state.cwd;
+            path.forEach(p => {
+                if (current.children && current.children[p]) current = current.children[p];
+            });
+            
+            if (current.children && current.children[name]) {
+                delete current.children[name];
+                if (isDesktop) renderDesktop();
+                else {
+                    const view = document.getElementById('fm-view');
+                    if (view) view.innerHTML = renderFiles(state.cwd);
+                }
+            }
+        }
+
+        function openFile(name, content, mimeType) {
+            if (mimeType?.startsWith('image/') || mimeType?.startsWith('video/')) {
+                openApp('media');
+                setTimeout(() => {
+                    const container = document.getElementById('media-container');
+                    if (container) {
+                        const win = document.getElementById('win-media');
+                        if (win) win.querySelector('.window-title').innerText = `${name} - Media Viewer`;
+                        
+                        if (mimeType.startsWith('image/')) {
+                            container.innerHTML = `<img src="${content}" style="max-width:100%; max-height:100%; object-fit:contain;">`;
+                        } else {
+                            container.innerHTML = `<video src="${content}" controls autoplay style="max-width:100%; max-height:100%;"></video>`;
+                        }
+                    }
+                }, 100);
+                return;
+            }
+
+            openApp('leafpad');
+            const editor = document.getElementById('editor-text');
+            if (editor) {
+                editor.value = content;
+                const win = document.getElementById('win-leafpad');
+                if (win) win.querySelector('.window-title').innerText = `${name} - Leafpad`;
+            }
+        }
+
+        function startMatrix() {
+            const canvas = document.createElement('canvas');
+            canvas.style.position = 'fixed';
+            canvas.style.top = '0';
+            canvas.style.left = '0';
+            canvas.style.zIndex = '5';
+            canvas.style.pointerEvents = 'none';
+            canvas.style.opacity = '0.3';
+            document.body.appendChild(canvas);
+
+            const ctx = canvas.getContext('2d');
+            let w = canvas.width = window.innerWidth;
+            let h = canvas.height = window.innerHeight;
+            
+            const chars = "0101010101010101";
+            const font_size = 14;
+            const columns = w / font_size;
+            const drops = [];
+            for (let x = 0; x < columns; x++) drops[x] = 1;
+
+            function draw() {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = "#0F0";
+                ctx.font = font_size + "px arial";
+                for (let i = 0; i < drops.length; i++) {
+                    const text = chars[Math.floor(Math.random() * chars.length)];
+                    ctx.fillText(text, i * font_size, drops[i] * font_size);
+                    if (drops[i] * font_size > h && Math.random() > 0.975) drops[i] = 0;
+                    drops[i]++;
+                }
+            }
+            setInterval(draw, 33);
+            setTimeout(() => canvas.remove(), 10000);
+        }
+
+        // Start
+        init();
+    </script>
+</body>
+</html>
